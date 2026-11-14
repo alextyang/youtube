@@ -2125,6 +2125,7 @@ CUSTOM PAUSE FUNCTIONS
 ImprovedTube.pauseWhileTypingOnYoutube = function () {
 	if (ImprovedTube.storage.pause_while_typing_on_youtube === true) {
 		var timeoutId; // Declare a variable to hold the timeout ID
+		var resumeAfterTyping = false; // only resume a video that typing paused
 
 		// Add event listener to the whole document
 		document.addEventListener('keydown', function (e) {
@@ -2142,26 +2143,33 @@ ImprovedTube.pauseWhileTypingOnYoutube = function () {
 					(/^[a-z0-9]$/i.test(e.key) || e.key === "Backspace") &&
 				!(e.ctrlKey && (e.key === "c" || e.key === "x" || e.key === "a")) &&
 				( document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA" || document.activeElement.tagName === "DIV"
-				 ||	((document.activeElement && ImprovedTube.input.ignoreElements.includes(document.activeElement.tagName)) || event.target.isContentEditable)
+				 ||	((document.activeElement && ImprovedTube.input.ignoreElements.includes(document.activeElement.tagName)) || e.target.isContentEditable)
 				)) {
 				// Pause the video
 				// Check if player is paused
-					if (!player.paused) {
+					// #movie_player is a div with no .paused; ask the player API
+					var playing = typeof player.getPlayerState === 'function' ? player.getPlayerState() === 1 : player.paused === false;
+					if (playing) {
 						player.pauseVideo();
+						resumeAfterTyping = true;
 					}
 
 					// Clear any existing timeout
 					if (timeoutId) {
 						clearTimeout(timeoutId);
+						timeoutId = null;
 					}
 
-					// Set a new timeout to play the video after 1 second
-					timeoutId = setTimeout(function () {
-						player.playVideo();
-					}, 2000); // 2000 milliseconds = 2 seconds
+					// Resume 2 seconds after the last key, only if typing paused it
+					if (resumeAfterTyping) {
+						timeoutId = setTimeout(function () {
+							resumeAfterTyping = false;
+							player.playVideo();
+						}, 2000); // 2000 milliseconds = 2 seconds
+					}
 				}
 			}
-		});
+		}, true);
 
 		function isPlayerInViewport () {
 			var player = ImprovedTube.elements.player;
