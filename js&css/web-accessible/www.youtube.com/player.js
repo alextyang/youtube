@@ -2445,7 +2445,7 @@ ImprovedTube.audioTrackIsAutoDubbed = function (track) {
 	return false;
 };
 
-ImprovedTube.audioTrackMatchesLanguage = function (track, language) {
+ImprovedTube.audioTrackMatchesLanguage = function (track, language, codesOnly) {
 	const selected = this.normalizeAudioTrackText(language);
 	if (!selected) return false;
 
@@ -2457,8 +2457,10 @@ ImprovedTube.audioTrackMatchesLanguage = function (track, language) {
 		.map(this.normalizeAudioTrackText)
 		.filter(Boolean);
 
-	return codes.some(code => code === selected || code.startsWith(selected + '.') || code.startsWith(selected + '-') || code.startsWith(selected + '_')) ||
-		names.some(name => name === selected || name.includes(selected));
+	if (codes.some(code => code === selected || code.startsWith(selected + '.') || code.startsWith(selected + '-') || code.startsWith(selected + '_'))) return true;
+	if (codesOnly) return false;
+	// Match names by whole words: a plain substring test let a code such as "es" select "Chinese" or "Japanese".
+	return names.some(name => name === selected || name.split(/[^\p{L}\p{N}]+/u).includes(selected));
 };
 
 ImprovedTube.findOriginalAudioTrack = function (audioTracks) {
@@ -2501,7 +2503,9 @@ ImprovedTube.selectPermittedAudioTrack = function (player, preferredLanguage) {
 	const blockAutoDubbing = this.storage.disable_auto_dubbing === true;
 	const permittedTracks = blockAutoDubbing ? tracks.filter(track => !this.audioTrackIsAutoDubbed(track)) : tracks;
 	const requestedLanguage = preferredLanguage || this.getPreferredAudioLanguage();
-	let targetTrack = requestedLanguage ? permittedTracks.find(track => this.audioTrackMatchesLanguage(track, requestedLanguage)) : null;
+	// Prefer a language-code match on any track over a name match on an earlier one ("ca" is Catalan, not "English (CA)").
+	let targetTrack = requestedLanguage ? (permittedTracks.find(track => this.audioTrackMatchesLanguage(track, requestedLanguage, true)) ||
+		permittedTracks.find(track => this.audioTrackMatchesLanguage(track, requestedLanguage))) : null;
 
 	if (!targetTrack && blockAutoDubbing) {
 		targetTrack = this.findOriginalAudioTrack(permittedTracks) || this.findOriginalAudioTrack(tracks);
