@@ -300,35 +300,8 @@ html[data-page-type=video][it-no-page-margin='true'] ytd-watch-flexy:not([fullsc
 html[data-page-type=video][it-no-page-margin='true'] ytd-watch-flexy:not([fullscreen]) #secondary.ytd-watch-flexy {
 	max-width: 100% !important;
 }
-html[data-page-type=video][it-no-page-margin='true'] ytd-watch-flexy:not([fullscreen]) #below {
-	margin-left: calc(4vh + 3vw - 40px) !important;
-}
-
-@media screen and (max-width: 2300px) and (min-width: 1250px) {
-	html[data-page-type=video][it-no-page-margin='true'] ytd-watch-flexy:not([fullscreen]) #secondary.ytd-watch-flexy {
-		margin-right: calc (-12px - 0.4vw - 0.4vh) !important;
-	}
-	html[data-page-type=video][it-no-page-margin='true'] ytd-watch-flexy:not([fullscreen]) #below {
-		margin-left: max(18px, calc(19vw - 230px)) !important;
-		margin-right:max(18px, calc(13vw - 130px)) !important;
-		max-width: 1280px !important;
-	}
-}
-
-@media screen and (min-width: 2301px) {
-	html[data-page-type=video][it-no-page-margin='true'][it-sidebar-left='true'] #secondary {
-		left: 15px !important;
-	}
-	html[data-page-type=video][it-no-page-margin='true']:not([it-player-size='max_width']) #secondary {
-		position:absolute !important;  right: 15px;
-	}
-	html[data-page-type=video][it-no-page-margin='true']:not([it-player-size='1080p']):not([it-player-size='1440p']):not([it-player-size='2160p']):not([it-player-size='custom']):not([it-player-size='max_width']) ytd-watch-flexy:not([fullscreen]) #primary.ytd-watch-flexy {
-		max-width: 1280px !important;
-	}
-	html[data-page-type=video][it-no-page-margin='true']:not([it-player-size='1080p']):not([it-player-size='1440p']):not([it-player-size='2160p']):not([it-player-size='custom']):not([it-player-size='max_width']) ytd-watch-flexy:not([fullscreen]) #below {
-		margin-left: 10px !important;
-	}
-}
+/* YouTube's watch layout already runs edge to edge (16px gutters). The older margin, max-width and
+   absolute-sidebar rules here now added margins and shrank the player, so only the width caps are lifted. */
 
 html[data-page-type=video][it-no-page-margin='true'] ytd-browse > ytd-two-column-browse-results-renderer {
 	width: auto !important;
