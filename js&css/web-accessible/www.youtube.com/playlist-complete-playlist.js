@@ -73,29 +73,28 @@ function getWatchedPercentFromRenderer(renderer) {
 
 /**
  * Remove video from playlist using YouTube's internal event system
- * @param {string} videoId - Video ID to remove
- * @param {string} setVideoId - Set video ID (optional)
- * @returns {boolean} - Success status
+ * @param {string} setVideoId - Playlist entry ID to remove
+ * @returns {boolean} - Whether the event was dispatched
  */
-function removeFromPlaylist(videoId, setVideoId) {
-    try {
-        const app = document.querySelector('ytd-app');
-        if (!app) return false;
-        const idForSet = setVideoId || videoId;
-        app.dispatchEvent(new CustomEvent('yt-action', {
-            detail: {
-                actionName: 'yt-playlist-remove-videos-action',
-                args: [
-                    { playlistRemoveVideosAction: { setVideoIds: [idForSet] } }
-                ],
-                returnValue: [],
-            },
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-        }));
-        return true;
-    } catch (e) { return false; }
+function removeFromPlaylist(setVideoId) {
+	if (!setVideoId) return false;
+	try {
+		const app = document.querySelector('ytd-app');
+		if (!app) return false;
+		app.dispatchEvent(new CustomEvent('yt-action', {
+			detail: {
+				actionName: 'yt-playlist-remove-videos-action',
+				args: [
+					{ playlistRemoveVideosAction: { setVideoIds: [setVideoId] } }
+				],
+				returnValue: [],
+			},
+			bubbles: true,
+			cancelable: true,
+			composed: true,
+		}));
+		return true;
+	} catch (e) { return false; }
 }
 
 /**
@@ -371,12 +370,13 @@ ImprovedTube.playlistEnsureQuickButtons = function (renderer) {
     const menu = renderer.querySelector('#menu');
     if (!menu) return;
 
-    const dropdownTrigger = menu.querySelector('.dropdown-trigger, #button');
+    const dropdownTrigger = menu.querySelector('button') || menu.querySelector('.dropdown-trigger, #button');
     if (!dropdownTrigger) return;
 
     // Create icon button for delete
     const btnDelete = document.createElement('button');
     btnDelete.title = 'Remove this video from playlist';
+    btnDelete.dataset.itQuickRemove = 'true';
     btnDelete.className = 'style-scope yt-icon-button';
     btnDelete.style.height = 'auto';
     btnDelete.style.width = 'auto';
@@ -423,15 +423,17 @@ ImprovedTube.playlistEnsureQuickButtons = function (renderer) {
         e.preventDefault(); e.stopPropagation();
         const playlistId = new URLSearchParams(location.search).get('list');
         const setId = getSetVideoIdFromRenderer(renderer);
+        const isSameRow = () => getVideoIdFromRenderer(renderer) === videoId && getSetVideoIdFromRenderer(renderer) === setId;
 
         // Try multiple removal methods for reliability
         let ok = await removeVideosPersistentlyEdit(playlistId, setId ? [setId] : []);
         if (!ok) ok = await removeVideosPersistentlyModify(playlistId, [videoId]);
-        if (!ok) {
+        if (!ok && isSameRow()) {
             ok = await clickMenuRemove(renderer);
-            if (!ok) ok = removeFromPlaylist(videoId, setId);
+            if (ok === false && renderer.isConnected && isSameRow()) removeFromPlaylist(setId);
         }
 
+        ok = ok && isSameRow();
         if (ok) {
             try { renderer.remove(); } catch (err) { }
         }
@@ -467,32 +469,66 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 /**
  * Click the menu remove option for a video renderer
  * @param {Element} renderer - Video renderer element
- * @returns {Promise<boolean>} - Success status
+ * @returns {Promise<boolean|null>} - True when clicked, false when unavailable, null when aborted
  */
 async function clickMenuRemove(renderer) {
+    const pending = new AbortController();
     try {
-        const menuButton = renderer.querySelector('#menu #button, #menu tp-yt-paper-icon-button, #menu ytd-button-renderer button');
-        if (!menuButton) return false;
-        menuButton.click();
+        const playlistId = new URLSearchParams(location.search).get('list');
+        const videoId = getVideoIdFromRenderer(renderer);
+        const setId = getSetVideoIdFromRenderer(renderer);
+        const menu = renderer.querySelector('#menu');
+        const excludeButtons = ':not([data-it-quick-remove], [aria-haspopup="dialog" i], [aria-haspopup="false" i])';
+        const menuButton = menu?.querySelector(`:is(.dropdown-trigger, tp-yt-paper-icon-button, button[aria-haspopup])${excludeButtons}`)
+            || menu?.querySelector(`#button${excludeButtons}`);
 
-        // Wait for popup items to render
-        let tries = 0, item = null;
-        while (tries++ < 20 && !item) {
+        const visibleMenus = () => Array.from(document.querySelectorAll('ytd-menu-popup-renderer, tp-yt-iron-dropdown[opened]'))
+            .filter(popup => popup.getClientRects().length && getComputedStyle(popup).visibility === 'visible');
+        if (visibleMenus().length) return null;
+        if (!menuButton) return false;
+        const isSameRow = () => menuButton.isConnected && renderer.contains(menuButton)
+            && getVideoIdFromRenderer(renderer) === videoId && getSetVideoIdFromRenderer(renderer) === setId;
+        if (!isSameRow()) return null;
+
+        const menuRenderer = menu.querySelector('ytd-menu-renderer') || menu;
+        const rowItems = menuRenderer.data?.items || menuRenderer.__data?.data?.items || [];
+        menuButton.click();
+        window.addEventListener('click', () => pending.abort(), {capture: true, once: true, signal: pending.signal});
+
+        for (let tries = 0; tries < 20; tries++) {
             await sleep(100);
-            const items = Array.from(document.querySelectorAll('ytd-menu-service-item-renderer'));
-            item = items.find(el => {
-                try {
-                    const data = el.data || el.__data || {};
-                    const json = JSON.stringify(data);
-                    return /ACTION_REMOVE_VIDEO_FROM/.test(json);
-                } catch (e) { return false; }
-            }) || null;
+            if (pending.signal.aborted || !isSameRow()) return null;
+            const openMenus = visibleMenus();
+            const popup = openMenus.find(node => node.matches('ytd-menu-popup-renderer'));
+            if (!popup) continue;
+            const dropdown = popup.closest('tp-yt-iron-dropdown');
+            if (openMenus.some(node => node !== popup && node !== dropdown)) return null;
+
+            const anchor = dropdown?.positionTarget;
+            if (anchor?.closest?.('ytd-playlist-video-renderer') && !menu.contains(anchor)) return null;
+            const isAnchored = menu.contains(popup) || menu.contains(anchor || null);
+            const item = Array.from(popup.querySelectorAll('ytd-menu-service-item-renderer')).find(el => {
+                const data = el.data || el.__data?.data || el.__data || {};
+                // A shared popup can still contain another row's command when its anchor changes.
+                const fromRowMenu = rowItems.some(({menuServiceItemRenderer}) => menuServiceItemRenderer === data
+                    || (data.serviceEndpoint && menuServiceItemRenderer?.serviceEndpoint === data.serviceEndpoint));
+                const endpoint = data.serviceEndpoint?.playlistEditEndpoint || data.serviceEndpoint?.playlistModifyEndpoint;
+                if (endpoint?.actions?.some(action => /ACTION_REMOVE_VIDEO_FROM/.test(action.action)
+                    && ((action.setVideoId != null && action.setVideoId !== setId)
+                        || (action.removedVideoId != null && action.removedVideoId !== videoId)))) return false;
+                const matchesEntry = playlistId && endpoint?.playlistId === playlistId && endpoint.actions?.some(action =>
+                    /ACTION_REMOVE_VIDEO_FROM/.test(action.action) && (setId ? action.setVideoId === setId : videoId && action.removedVideoId === videoId));
+                return (fromRowMenu || (isAnchored && matchesEntry)) && el.getClientRects().length > 0
+                    && /ACTION_REMOVE_VIDEO_FROM/.test(JSON.stringify(data));
+            });
+            if (item) {
+                item.click();
+                return true;
+            }
         }
-        if (!item) return false;
-        item.click();
-        await sleep(400);
-        return true;
+        return false;
     } catch (e) { return false; }
+    finally { pending.abort(); }
 }
 
 /**
@@ -576,10 +612,20 @@ async function runRemoval(threshold) {
 
     if (!ok) {
         // Fallback to UI-driven removal (more reliable, slower)
+        let removed = 0;
         for (const { node, id, setId } of items) {
-            const did = await clickMenuRemove(node);
-            if (!did) removeFromPlaylist(id, setId);
+            const isSameRow = () => getVideoIdFromRenderer(node) === id && getSetVideoIdFromRenderer(node) === setId;
+            if (!isSameRow()) continue;
+            const didRemove = await clickMenuRemove(node);
+            if (didRemove) {
+                if (isSameRow()) node.remove();
+                removed++;
+                await sleep(400);
+            } else if (didRemove === false && node.isConnected && isSameRow() && removeFromPlaylist(setId)) {
+                await sleep(400);
+            }
         }
+        return removed;
     }
 
     // Optimistically remove DOM nodes for immediate feedback

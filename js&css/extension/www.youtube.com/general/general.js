@@ -97,8 +97,8 @@ extension.features.youtubeHomePage = function (anything) {
  */
 function subscriptionEntries() {
 	for (const section of document.querySelectorAll("ytd-guide-section-renderer")) {
-		const headerLink = section.querySelector('a[href="/feed/channels"]');
-		if (headerLink) { // Exists only in the subscriptions section
+		const headerLink = section.querySelector('#header-entry a[href="/feed/subscriptions"]') || section.querySelector('a[href="/feed/channels"]');
+		if (headerLink) { // Match the section header, not the main navigation link
 			const entries = Array.from(
 				section.querySelectorAll("ytd-guide-entry-renderer")
 			).filter(entry => entry.id !== "header-entry");
@@ -110,7 +110,7 @@ function subscriptionEntries() {
 
 extension.features.collapseOfSubscriptionSections = function (event) {
 	if (typeof event === "boolean") {
-		subs = subscriptionEntries()
+		const subs = subscriptionEntries()
 		if (subs instanceof Error) {
 			console.error(subs.message)
 			return
@@ -971,34 +971,53 @@ if (extension.storage.get('mute_thumbnail_previews') === true) {
 --------------------------------------------------------------*/
 
 extension.features.openNewTab = function () {
-	if (extension.storage.get("open_new_tab") === true) {
-		window.onload = function () {
-			const searchButton = document.querySelector("button#search-icon-legacy");
-			const inputField = document.querySelector("input#search");
+	const enabled = () => extension.storage.get('open_new_tab') === true;
+	if (enabled()) {
+		if (this._bindNewTabSearch) {
+			this._bindNewTabSearch();
+			return;
+		}
+		const bindSearch = this._bindNewTabSearch = function () {
+			if (!enabled()) return;
+			const searchButton = document.querySelector('yt-searchbox button[aria-label="Search"]') || document.querySelector('button#search-icon-legacy');
+			// The current searchbox also contains a file-upload input before its text field.
+			const inputField = document.querySelector('yt-searchbox input:not([type="file"]):not([type="hidden"]), yt-searchbox textarea') || document.querySelector('input#search');
+			if (!searchButton || !inputField || inputField.dataset.itNewTabSearch) return;
+			inputField.dataset.itNewTabSearch = 'true';
 
-			searchButton.addEventListener("mousedown", (event) => {
+			searchButton.addEventListener('click', (event) => {
+				if (!enabled()) return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
 				performSearchNewTab(inputField.value);
-			});
-			inputField.addEventListener("keydown", function (event) {
-				if (event.key === "Enter") {
+			}, true);
+			inputField.addEventListener('keydown', function (event) {
+				if (enabled() && event.key === 'Enter') {
+					event.preventDefault();
+					event.stopImmediatePropagation();
 					performSearchNewTab(inputField.value);
 				}
-			});
+			}, true);
 
 			let searchedAlready = false;
 			inputField.addEventListener("focus", function () {
+				if (!enabled()) return;
 				searchedAlready = false;
 				const observer = new MutationObserver(applySuggestionListeners);
 				const container = document.querySelector("div[style*='position: fixed'] ul[role='listbox']");
 				if (container) observer.observe(container, { attributes: true, childList: true, subtree: true });
 			});
 
-			inputField.addEventListener("input", () => searchedAlready = false);
+			inputField.addEventListener("input", () => {
+				if (enabled()) searchedAlready = false;
+			});
 
 			function applySuggestionListeners() {
+				if (!enabled()) return;
 				const suggestionContainers = document.querySelectorAll("div[class^='sbqs'], div[class^='sbpqs']");
 				suggestionContainers.forEach((suggestionsContainer) => {
 					suggestionsContainer.addEventListener("mousedown", (event) => {
+						if (!enabled()) return;
 						const suggestionListItem = event.target.closest("li[role='presentation']");
 						if (suggestionListItem && !searchedAlready) {
 							const query = suggestionListItem.querySelector("b").textContent
@@ -1015,7 +1034,10 @@ extension.features.openNewTab = function () {
 				const newTabURL = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
 				window.open(newTabURL, '_blank');
 			}
-		}
+		};
+		bindSearch();
+		window.addEventListener('load', bindSearch, {once: true});
+		window.addEventListener('yt-navigate-finish', bindSearch);
 	}
 }
 

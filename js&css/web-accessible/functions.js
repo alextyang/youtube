@@ -103,7 +103,7 @@ ImprovedTube.ytElementsHandler = function (node) {
 		this.improvedtubeYoutubeIcon();
 		this.improvedtubeYoutubeButtonsUnderPlayer();
 
-	} else if (name === 'YTD-VIDEO-SECONDARY-INFO-RENDERER') {
+	} else if (name === 'YTD-VIDEO-SECONDARY-INFO-RENDERER' || name === 'YTD-VIDEO-OWNER-RENDERER') {
 		this.elements.yt_channel_name = node.querySelector('ytd-channel-name');
 		this.elements.yt_channel_link = node.querySelector('ytd-channel-name a');
 
@@ -161,12 +161,14 @@ ImprovedTube.ytElementsHandler = function (node) {
 
 			this.improvedtubeYoutubeIcon();
 		}
+	} else if (name === 'CHIP-BAR-VIEW-MODEL') {
+		this.channelPlayAllButton();
 	} else if (name === 'YTD-PLAYER') {
 		if (!this.elements.ytd_player) {
 			ImprovedTube.elements.ytd_player = node;
 		}
 	} else if (id === 'shorts-player') {
-		if (!this.elements.shorts_player) {
+		if (!this.elements.shorts_player || (this.storage.shorts_auto_scroll && node.closest('ytd-reel-video-renderer[is-active], ytd-reel-video-renderer-cow[is-active]'))) {
 			ImprovedTube.elements.shorts_player = node;
 		}
 	} else if (id === 'movie_player') {
@@ -566,7 +568,7 @@ ImprovedTube.playerOnPause = function (event) {
 	if (ImprovedTube.elements.yt_channel_name) {
 		ImprovedTube.messages.send({
 			action: 'analyzer',
-			name: ImprovedTube.elements.yt_channel_name.__data.tooltipText,
+			name: ImprovedTube.elements.yt_channel_link?.textContent.trim() || ImprovedTube.elements.yt_channel_name.__data?.tooltipText || ImprovedTube.elements.yt_channel_name.textContent.trim(),
 			time: ImprovedTube.played_time
 		});
 	}
