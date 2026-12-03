@@ -180,3 +180,23 @@ ImprovedTube.youtubeLanguage = function () {
 		}
 	}
 };
+
+/*-----------------------------------------------------------------------------
+4.10.5 CUSTOM CSS
+-----------------------------------------------------------------------------*/
+
+ImprovedTube.customCss = function () {
+	const css = typeof this.storage.custom_css === 'string' ? this.storage.custom_css : '';
+	let style = document.getElementById('it-custom-css');
+
+	if (!css.trim()) {
+		style?.remove();
+		return;
+	}
+	if (!style) {
+		style = document.createElement('style');
+		style.id = 'it-custom-css';
+		(document.head || document.documentElement).appendChild(style);
+	}
+	style.textContent = css;
+};

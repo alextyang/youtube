@@ -99,31 +99,29 @@ CODEC || 30FPS
 	Do not move, needs to be on top of first injected content
 	file to patch HTMLMediaElement before YT player uses it.
 --------------------------------------------------------------*/
-if (localStorage['it-codec'] || localStorage['it-player30fps']) {
-	function overwrite(self, callback, mime) {
-		if (localStorage['it-codec']) {
-			var re = new RegExp(localStorage['it-codec']);
-			// /webm|vp8|vp9|av01/
-			if (re.test(mime)) return '';
-		}
+(function () {
+	function overwrite(self, callback, args) {
+		const codec = localStorage['it-codec'];
+		const mime = args[0];
+		if (codec && new RegExp(codec).test(mime)) return '';
 		if (localStorage['it-player30fps']) {
 			var match = /framerate=(\d+)/.exec(mime);
 			if (match && match[1] > 30) return '';
 		}
-		return callback.call(self, mime);
+		return callback.apply(self, args);
 	};
 
 	if (window.MediaSource) {
-		var isTypeSupported = window.MediaSource.isTypeSupported;
+		const isTypeSupported = window.MediaSource.isTypeSupported;
 		window.MediaSource.isTypeSupported = function (mime) {
-			return overwrite(this, isTypeSupported, mime);
+			return overwrite(this, isTypeSupported, arguments);
 		}
 	}
-	var canPlayType = HTMLMediaElement.prototype.canPlayType;
+	const canPlayType = HTMLMediaElement.prototype.canPlayType;
 	HTMLMediaElement.prototype.canPlayType = function (mime) {
-		return overwrite(this, canPlayType, mime);
+		return overwrite(this, canPlayType, arguments);
 	}
-};
+})();
 
 /*--------------------------------------------------------------
 # MESSAGES
@@ -187,10 +185,13 @@ document.addEventListener('it-message-from-extension', function () {
 				ImprovedTube.playlistReversed = ImprovedTube.storage.playlist_reversed_active;
 			}
 
-			if (ImprovedTube.storage.block_vp9 || ImprovedTube.storage.block_av1 || ImprovedTube.storage.block_h264 || ImprovedTube.storage.block_opus) {
+			if (ImprovedTube.storage.player_h264 || ImprovedTube.storage.block_vp9 || ImprovedTube.storage.block_av1 || ImprovedTube.storage.block_h264 || ImprovedTube.storage.block_opus) {
 				let atlas = { block_vp9: 'vp9|vp09', block_h264: 'avc1', block_av1: 'av01', block_opus: 'opus' },
 					codec = Object.keys(atlas).reduce(function (all, key) {
-						return ImprovedTube.storage[key] ? ((all ? all + '|' : '') + atlas[key]) : all
+						const blocked = ImprovedTube.storage.player_h264
+							? (key === 'block_vp9' || key === 'block_av1' || (key === 'block_opus' && ImprovedTube.storage[key]))
+							: ImprovedTube.storage[key];
+						return blocked ? ((all ? all + '|' : '') + atlas[key]) : all
 					}, '');
 				if (localStorage['it-codec'] != codec) {
 					localStorage['it-codec'] = codec;
@@ -224,10 +225,13 @@ document.addEventListener('it-message-from-extension', function () {
 			let camelized_key = message.camelizedKey;
 
 			ImprovedTube.storage[message.key] = message.value;
-			if (['block_vp9', 'block_h264', 'block_av1', 'block_opus'].includes(message.key)) {
+			if (['player_h264', 'block_vp9', 'block_h264', 'block_av1', 'block_opus'].includes(message.key)) {
 				let atlas = { block_vp9: 'vp9|vp09', block_h264: 'avc1', block_av1: 'av01', block_opus: 'opus' }
 				localStorage['it-codec'] = Object.keys(atlas).reduce(function (all, key) {
-					return ImprovedTube.storage[key] ? ((all ? all + '|' : '') + atlas[key]) : all
+					const blocked = ImprovedTube.storage.player_h264
+						? (key === 'block_vp9' || key === 'block_av1' || (key === 'block_opus' && ImprovedTube.storage[key]))
+						: ImprovedTube.storage[key];
+					return blocked ? ((all ? all + '|' : '') + atlas[key]) : all
 				}, '');
 				if (!localStorage['it-codec']) {
 					localStorage.removeItem('it-codec');

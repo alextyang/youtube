@@ -609,20 +609,9 @@ extension.skeleton.header.sectionEnd.menu.on.click.settings.on.click.secondSecti
 						}
 					}
 				}
-			},
-			js: {
-				component: 'button',
-				text: 'JavaScript',
-				on: {
-					click: {
-						component: 'text-field',
-						storage: 'custom_js',
-						style: {
-							height: '100%'
-						}
-					}
-				}
 			}
+			// No Custom JavaScript field: nothing has run custom_js since 2022, and running user-supplied
+			// code from a text box is not allowed for store extensions (Manifest V3 / App Store).
 		}
 	}
 };
