@@ -435,22 +435,19 @@ ImprovedTube.playerOnPlay = function () {
 					 )||(ImprovedTube.storage.channel_trailer_autoplay === false && ImprovedTube.regex.channel.test(location.href)
 						 && !/\/(videos|shorts|playlists|community|channels|about|posts|streams|releases)$/.test(location.href))
 				   ){const player = ImprovedTube.elements.player || this.closest('.html5-video-player') || this.closest('#movie_player'); // #movie_player: outdated since 2024?
-					 if (player && (!ImprovedTube.user_interacted || ImprovedTube.video_url !== location.href)
+					 // A click or key press only counts for the video it happened on, or for a navigation it just started
+					 // (clicking a thumbnail). An older interaction must not let YouTube's in-page "next video" autoplay.
+					 const interacted = ImprovedTube.user_interacted && (ImprovedTube.video_url === location.href
+						 || Date.now() - (ImprovedTube.user_interacted_at || 0) < 5000);
+					 if (player && (!interacted || ImprovedTube.video_url !== location.href)
 						 && !player.classList.contains('ad-showing') // (=no ads playing, needs an update?)
 						 ){
-						 if (!ImprovedTube.user_interacted) {  // (=user didnt click or type)
+						 if (!interacted) {  // (=user didnt click or type)
 							 try { player.pauseVideo(); } catch (error) { this.pause(); }
 							 return Promise.resolve();
-						 } else {
-							 if (!ImprovedTube._autoplayTimeout) {
-								 ImprovedTube._autoplayTimeout =
-									 setTimeout(() => {
-										 if (!ImprovedTube.user_interacted) {
-										 try { player.pauseVideo(); } catch (error) { this.pause(); }
-										 } ImprovedTube._autoplayTimeout = null;
-									 }, 100);
-							 }
 						 }
+						 // Otherwise a click or key press in the last 5 seconds started this navigation (a thumbnail
+						 // click): let it play. The old 100 ms recheck could pause it once initPlayer() reset the flag.
 					 } else {
 						 document.dispatchEvent(new CustomEvent('it-play'));
 					 }
@@ -623,12 +620,14 @@ ImprovedTube.onkeydown = function () {
 	ImprovedTube.pauseWhileTypingOnYoutube()
 	window.addEventListener('keydown', function () {
 		ImprovedTube.user_interacted = true; // = event.key
+		ImprovedTube.user_interacted_at = Date.now();
 	}, true);
 };
 
 ImprovedTube.onmousedown = function () {
 	window.addEventListener('mousedown', function () {
 		ImprovedTube.user_interacted = true;  // = mousedown
+		ImprovedTube.user_interacted_at = Date.now();
 	}, true);
 };
 
